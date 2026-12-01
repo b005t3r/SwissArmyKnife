@@ -64,8 +64,7 @@ public final class CameraControl {
     public private(set) var fixedShutter: CMTime = .invalid
     
     private let camera: Camera
-    private var isoTimer: DispatchSourceTimer?
-    
+    private var isoTimer: DispatchSourceTimer?    
     public let formats:[CameraMode : AVCaptureDevice.Format]
     
     public var mode:CameraMode {
@@ -77,6 +76,16 @@ public final class CameraControl {
     public var videoInputDelay = CMTime(seconds: 0.04, preferredTimescale: 10000) {
         didSet {
             updateCameraMode(newMode: mode)
+        }
+    }
+
+    /// the normalized area, in sensor space, that the camera meters exposure on.
+    /// nil meters the whole frame.
+    public var exposureRegion: CGRect? {
+        didSet {
+            // leave the device alone when no region was ever set, so the default metering stays as before.
+            guard exposureRegion != nil || oldValue != nil else { return }
+            applyExposureRegion()
         }
     }
     
@@ -201,6 +210,36 @@ public final class CameraControl {
         }
     }
 
+    private func applyExposureRegion() {
+        guard #available(iOS 26, *) else { return }
+        let device = camera.inputCamera!
+        guard device.isExposureRectOfInterestSupported else { return }
+
+        var rect = exposureRegion ?? device.defaultRectForExposurePoint(ofInterest: CGPoint(x: 0.5, y: 0.5))
+        let minSize = device.minExposureRectOfInterestSize
+        let width = min(max(rect.width, minSize.width), 1)
+        let height = min(max(rect.height, minSize.height), 1)
+        rect = CGRect(x: rect.midX - width * 0.5, y: rect.midY - height * 0.5, width: width, height: height)
+        rect.origin.x = min(max(rect.minX, 0), 1 - width)
+        rect.origin.y = min(max(rect.minY, 0), 1 - height)
+
+        do {
+            try device.lockForConfiguration()
+            device.exposureRectOfInterest = rect
+            // the rect only takes effect once the exposure mode is set again.
+            if device.exposureMode == .custom && fixedShutter != .invalid {
+                // clamp because right after a format change the current iso can be outside the new format's range.
+                let iso = min(max(device.iso, device.activeFormat.minISO), device.activeFormat.maxISO)
+                device.setExposureModeCustom(duration: fixedShutter, iso: iso, completionHandler: nil)
+            } else {
+                device.exposureMode = device.exposureMode
+            }
+            device.unlockForConfiguration()
+        } catch {
+            print("Failed setting exposure region: \(error)")
+        }
+    }
+
     private func startAutoISOAdjustment() {
         stopAutoISOAdjustment()
         guard fixedShutter != .invalid else { return }
@@ -282,6 +321,11 @@ public final class CameraControl {
             device.unlockForConfiguration()
         } catch {
             debugPrint(error)
+        }
+
+        // changing the active format resets the exposure rect, so apply it again.
+        if exposureRegion != nil {
+            applyExposureRegion()
         }
 
         // make sure audio is properly reconfigured
