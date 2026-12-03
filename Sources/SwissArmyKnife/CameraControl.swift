@@ -22,20 +22,33 @@ private func FourCharCodeToString(_ value: FourCharCode) -> String {
 
 #if os(iOS)
 public enum CameraMode: String {
-    case res1080p30fps = "FullHD@30"
-    case res1080p60fps = "FullHD@60"
-    case res1080p120fps = "FullHD@120"
-    case res1080p240fps = "FullHD@240"
-    case res4k30fps = "4K@30"
-    case res4k60fps = "4K@60"
-    case res720p120fps = "HD@120"
-    case res720p240fps = "HD@240"
+    case res1080p30fps = "Back_FullHD@30"
+    case res1080p60fps = "Back_FullHD@60"
+    case res1080p120fps = "Back_FullHD@120"
+    case res1080p240fps = "Back_FullHD@240"
+    case res4k30fps = "Back_4K@30"
+    case res4k60fps = "Back_4K@60"
+    case res720p120fps = "Back_HD@120"
+    case res720p240fps = "Back_HD@240"
+    case front1080p30fps = "Front_FullHD@30"
+    case front1080p60fps = "Front_FullHD@60"
+    case front4k30fps = "Front_4K@30"
+    case front4k60fps = "Front_4K@60"
+
+    public var isFront: Bool {
+        switch self {
+        case .front1080p30fps, .front1080p60fps, .front4k30fps, .front4k60fps:
+            true
+        default:
+            false
+        }
+    }
 
     public var fps: Double {
         switch self {
-        case .res1080p30fps, .res4k30fps:
+        case .res1080p30fps, .res4k30fps, .front1080p30fps, .front4k30fps:
             30
-        case .res1080p60fps, .res4k60fps:
+        case .res1080p60fps, .res4k60fps, .front1080p60fps, .front4k60fps:
             60
         case .res720p120fps, .res1080p120fps:
             120
@@ -50,9 +63,9 @@ public enum CameraMode: String {
 
     public var resolution: CGSize {
         switch self {
-        case .res1080p30fps, .res1080p60fps, .res1080p240fps, .res1080p120fps:
+        case .res1080p30fps, .res1080p60fps, .res1080p240fps, .res1080p120fps, .front1080p30fps, .front1080p60fps:
             CGSize(width: 1920, height: 1080)
-        case .res4k30fps, .res4k60fps:
+        case .res4k30fps, .res4k60fps, .front4k30fps, .front4k60fps:
             CGSize(width: 3840, height: 2160)
         case .res720p240fps, .res720p120fps:
             CGSize(width: 1280, height: 720)
@@ -93,7 +106,8 @@ public final class CameraControl {
         self.camera = camera
         
         let device = camera.inputCamera!
-        
+        let isFrontCamera = device.position == .front
+
         var formatMap = [CameraMode : AVCaptureDevice.Format]()
         
         for format in camera.inputCamera!.formats {
@@ -135,6 +149,30 @@ public final class CameraControl {
             if (dimensions.width != 1280 || dimensions.height != 720)
                 && (dimensions.width != 1920 || dimensions.height != 1080)
                 && (dimensions.width != 3840 || dimensions.height != 2160) {
+                continue
+            }
+
+            if isFrontCamera {
+                if is1080p {
+                    switch maxFPS {
+                    case 60:
+                        formatMap[.front1080p60fps] = format
+                    case 30:
+                        formatMap[.front1080p30fps] = format
+                    default:
+                        break
+                    }
+                }
+                else if is4k {
+                    switch maxFPS {
+                    case 60:
+                        formatMap[.front4k60fps] = format
+                    case 30:
+                        formatMap[.front4k30fps] = format
+                    default:
+                        break
+                    }
+                }
                 continue
             }
 

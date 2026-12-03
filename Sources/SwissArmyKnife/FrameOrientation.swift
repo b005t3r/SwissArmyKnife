@@ -16,6 +16,12 @@ public enum FrameOrientation {
     case clockwise
     case upsideDown
     
+    public static func with(camera: Camera) -> FrameOrientation {
+        let base = with(orientation: camera.orientation ?? .landscapeRight)
+        // the front camera's native buffer is landscapeLeft, 180 degrees from the back camera.
+        return camera.location == .frontFacing ? with(angle: base.angle + .pi) : base
+    }
+
     public static func with(orientation:ImageOrientation) -> FrameOrientation {
         switch orientation {
             case .portrait:
