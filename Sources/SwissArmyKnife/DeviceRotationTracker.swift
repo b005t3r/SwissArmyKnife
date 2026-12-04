@@ -166,31 +166,9 @@ public class DeviceRotationTracker {
     
     private var gyroDataQueue = SafeDispatchQueue(label: "device-rotation-tracker-queue")
 
-    // gyroDataQueue only, clock the gyro timestamps are stored in, host clock if nil
-    private var referenceClock: CMClock? = nil
-
     public init() {
     }
 
-    // set to the capture session's synchronization clock so gyro timestamps match video pts
-    public func setReferenceClock(_ clock: CMClock?) {
-        gyroDataQueue.sync {
-            let isSame: Bool
-
-            switch (self.referenceClock, clock) {
-            case (nil, nil): isSame = true
-            case let (current?, new?): isSame = CFEqual(current, new)
-            default: isSame = false
-            }
-
-            guard !isSame else { return }
-
-            self.referenceClock = clock
-            // previous samples are in the old clock
-            self.gyroData.removeAll()
-        }
-    }
-    
     deinit {
 #if os(iOS)
         stopTracking()
@@ -210,22 +188,16 @@ public class DeviceRotationTracker {
                 return
             }
             
-            let attitude = motion.attitude.copy() as! CMAttitude
+            let data = GyroData(
+                attitude: motion.attitude.copy() as! CMAttitude,
+                timestamp: motion.timestamp)
 
             //            let now = CMClockGetTime(CMClockGetHostTimeClock())
             //
             //            print("delay: \((now.seconds - motion.timestamp) * 1000)ms")
 
             self.gyroDataQueue.sync {
-                // motion timestamps are host clock, convert to the video clock so they match frame pts
-                var timestamp = motion.timestamp
-
-                if let referenceClock = self.referenceClock {
-                    let hostTime = CMTime(seconds: timestamp, preferredTimescale: 1_000_000_000)
-                    timestamp = CMSyncConvertTime(hostTime, from: CMClockGetHostTimeClock(), to: referenceClock).seconds
-                }
-
-                self.gyroData.append(GyroData(attitude: attitude, timestamp: timestamp))
+                self.gyroData.append(data)
                 
                 if self.gyroData.count > gyroDataMaxCount {
                     self.gyroData.removeFirst(self.gyroData.count - gyroDataMaxCount)

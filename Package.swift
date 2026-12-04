@@ -6,8 +6,8 @@ let package = Package(
     name: "SwissArmyKnife",
     platforms: [
         .macOS(.v13),
-        .iOS(.v15),
-        .macCatalyst(.v15),
+        .iOS("15.4"),
+        .macCatalyst("15.4"),
         .tvOS(.v14)
     ],
     products: [
